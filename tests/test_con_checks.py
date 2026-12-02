@@ -769,6 +769,60 @@ def test_compatibility_suppresses_only_time_range_fallback(monkeypatch, fail_ope
             assert not result.get("msgs")
 
 
+@pytest.mark.parametrize("severity", ["H", "M", "L"])
+@pytest.mark.parametrize(
+    "types,exception_type,dimension,downgraded",
+    [
+        ("DatetimeProlepticGregorian, Timestamp", TypeError, "time", True),
+        ("Timestamp, DatetimeProlepticGregorian", TypeError, "time", True),
+        ("DatetimeGregorian, Timestamp", TypeError, "time", True),
+        ("Datetime360Day, Timestamp", TypeError, "time", True),
+        ("DatetimeNoLeap, Timestamp", TypeError, "time", True),
+        ("Timestamp, DatetimeAllLeap", TypeError, "time", True),
+        ("DatetimeJulian, Timestamp", TypeError, "time", True),
+        ("DatetimeCustom, Timestamp", TypeError, "time", True),
+        ("DatetimeNoLeap, Datetime360Day, Timestamp", TypeError, "time", False),
+        ("str, Timestamp", TypeError, "time", False),
+        ("DatetimeNoLeap, DatetimeProlepticGregorian", TypeError, "time", False),
+        ("DatetimeProlepticGregorian, Timestamp", ValueError, "time", False),
+        ("DatetimeProlepticGregorian, Timestamp", TypeError, "other", False),
+    ],
+)
+def test_compatibility_mixed_date_types_severity(
+    tmp_path, monkeypatch, severity, types, exception_type, dimension, downgraded
+):
+    profile = tmp_path / "compatibility.toml"
+    profile.write_text(
+        f"""
+schema_version = 1
+[profile]
+name = "compatibility"
+version = "1.0"
+[checks.within_dataset.compatibility_override]
+severity = "{severity}"
+[checks.within_dataset.compatibility_exact]
+severity = "{severity}"
+"""
+    )
+    message = (
+        f"Cannot combine along dimension '{dimension}' with mixed types. Found: {types}. "
+        "If importing data directly from a file then setting `use_cftime=True` may fix this issue."
+    )
+
+    def fail_open(*args, **kwargs):
+        raise exception_type(message)
+
+    monkeypatch.setattr(cc.xr, "open_mfdataset", fail_open)
+    results = cc.compatibility_checks(
+        "dataset", {"dataset": ["file.nc"]}, {}, load_consistency_config(path=profile)
+    )
+    assert len(results) == 2
+    expected = 1 if downgraded else {"H": 3, "M": 2, "L": 1}[severity]
+    for result in results.values():
+        assert result["weight"] == expected
+        assert result["msgs"] == {message: ["file.nc"]}
+
+
 class TestConChecks:
     @pytest.mark.parametrize("table_enabled", [True, False])
     def test_named_attribute_instances_run_independently(self, tmp_path, table_enabled):

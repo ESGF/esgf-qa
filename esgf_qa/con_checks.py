@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import warnings
 from collections import ChainMap, OrderedDict, defaultdict
 from contextlib import contextmanager
@@ -490,6 +491,26 @@ def _silence_time_range_fallback():
         yield
 
 
+def _compatibility_failure_severity(error, severity):
+    # Treat a pandas Timestamp mixed with one cftime Datetime type as Low,
+    # since this is normal for simuations partly overlapping the supported timerange
+    # for pandas TimeStamp with ns resolution.
+    # Mixtures of multiple cftime types will still be raised at the configured severity.
+    match = re.match(
+        r"Cannot combine along dimension 'time' with mixed types\. Found: ([^.]+)\.",
+        str(error),
+    )
+    if isinstance(error, TypeError) and match:
+        types = {name.strip() for name in match.group(1).split(",")}
+        if (
+            len(types) == 2
+            and "Timestamp" in types
+            and any(name.startswith("Datetime") for name in types)
+        ):
+            return min(severity, 1)
+    return severity
+
+
 def compatibility_checks(ds, ds_map, files_to_check_dict, checker_options):
     """
     Compatibility checks for a dataset.
@@ -537,6 +558,7 @@ def compatibility_checks(ds, ds_map, files_to_check_dict, checker_options):
             ):
                 pass
         except Exception as e:
+            results[test]["weight"] = _compatibility_failure_severity(e, rule.severity)
             results[test]["msgs"][str(e)].extend(filelist)
 
     # open_mfdataset - no_conflicts
@@ -557,6 +579,7 @@ def compatibility_checks(ds, ds_map, files_to_check_dict, checker_options):
             ):
                 pass
         except Exception as e:
+            results[test]["weight"] = _compatibility_failure_severity(e, rule.severity)
             results[test]["msgs"][str(e)].extend(filelist)
 
     return results
