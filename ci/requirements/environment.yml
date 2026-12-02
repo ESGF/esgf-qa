@@ -10,13 +10,14 @@ dependencies:
   - packaging
   - pandas
   - textual
+  - toml>=0.10.2
   - xarray
   - pip
   - pip:
       # Required CI uses published releases matching the project metadata.
       - compliance-checker>=6.1.0
       - cc-plugin-cc6>=0.4.3
-      - cc-plugin-wcrp>=2.3.0
+      - cc-plugin-wcrp>=2.4.0
       - pytest>=9,<10
       - pytest-asyncio
       - pytest-cov
