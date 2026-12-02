@@ -1,12 +1,14 @@
-Unreleased
-----------
+0.7.0 (2026-12-02)
+------------------
 
 Breaking Changes
 ^^^^^^^^^^^^^^^^
 
 * Dropped Python 3.10 support following its end of life. Python 3.11 or newer
-  is now required. Python 3.14 is tested in a non-blocking exploratory CI job;
-  it is not yet advertised as supported.
+  is now required. Python 3.14 is also supported and tested regularly.
+
+* Raised the minimum checker versions to ``cc-plugin-wcrp>=2.4.0`` and
+  ``compliance-checker>=6.1.0``.
 
 New Features
 ^^^^^^^^^^^^
@@ -25,9 +27,26 @@ New Features
   CMIP7 datasets are initially grouped by ``branding_suffix``, ``grid_label``
   and ``region``.
   Resolved profiles are archived and hashed for reproducible resume runs. Checker
-  combinations spanning multiple major projects are rejected, while checkers for
-  the same project and generic checks such as CF or UGRID remain composable.
+  combinations spanning multiple major projects (eg. CMIP6 and CMIP7) are rejected,
+  while checkers for the same project and generic checks such as CF or UGRID can be
+  run alongside a major checker (eg. ``-t cf:1.11 -t ugrid -t wcrp_cmip7``).
   Reports now include the applied consistency profile’s name, version and hash when available.
+
+* Added consistency settings for CORDEX-CMIP6 that compare datasets with the same
+  ``domain_id`` and ``grid``. Single-value coordinates, such as measurement heights, are
+  compared between datasets only when their registered meanings can be matched.
+
+* Coordinate and dimension comparisons now distinguish their registered meanings
+  where available, rather than relying only on names. For example, soil pools
+  and ocean basins are no longer compared just because both use a coordinate
+  named ``sector``. Coordinates or dimensions present in only one dataset, and
+  differences in space reserved for text labels, no longer cause cross-dataset
+  findings. Comparisons between files of the same dataset remain strict.
+
+* Users can now set up several separate attribute comparisons, each with its own
+  dataset grouping and severity. By default, ``table_info`` is compared at Low
+  severity only between datasets with the same ``table_id``. This comparison
+  is skipped when either optional attribute is missing.
 
 Bug Fixes
 ^^^^^^^^^
@@ -35,6 +54,14 @@ Bug Fixes
 * Time coverage now accepts single-part time labels and no longer subtracts a
   year for identical January start/end labels. Other January-end adjustments
   are kept to avoid false positive time coverage findings.
+
+* Reduced false positives by allowing attributes that depend on the variable or
+  grid, such as ``external_variables``, to differ between datasets where appropriate.
+
+* Xarray compatibility checks no longer print the warning about switching to an
+  alternative date representation for dates outside the usual supported range.
+  Problems combining xarray's standard and climate-calendar date representations
+  are now reported at Low severity. Other warnings and errors are unchanged.
 
 0.6.0 (2026-08-16)
 ------------------

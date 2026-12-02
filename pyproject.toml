@@ -38,7 +38,7 @@ dependencies = [
   "toml>=0.10.2",
   "xarray",
   "cc-plugin-cc6>=0.4.3",
-  "cc-plugin-wcrp>=2.3.0"
+  "cc-plugin-wcrp>=2.4.0"
 ]
 dynamic = [
   "version"
@@ -93,7 +93,7 @@ ignore = [
 
 [tool.isort]
 profile = "black"
-py_version = 310
+py_version = 311
 
 [tool.pytest.ini_options]
 filterwarnings = [

@@ -1,16 +1,30 @@
 name: Update Pre-commit Hooks
 
 on:
-  schedule:
-    - cron: '0 3 1 * *'  # monthly
+  # Weekly automatic updates are handled by pre-commit.ci (branch
+  # "pre-commit-ci-update-config"). Keep this workflow as a manually triggered
+  # alternative; avoid running it while a pre-commit.ci update PR is open, as
+  # that results in two competing PRs.
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pre-commit-autoupdate
+  cancel-in-progress: false
 
 jobs:
   autoupdate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: master
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -18,20 +32,27 @@ jobs:
           python-version: "3.11"
 
       - name: Install pre-commit
-        run: python -m pip install --upgrade pip pre-commit
+        run: python -m pip install pre-commit
 
       - name: Run pre-commit autoupdate
         run: pre-commit autoupdate
 
+      # PR workflows created with GITHUB_TOKEN require approval.
+      # Validate the updated hooks here before opening the PR.
+      - name: Validate updated hooks
+        run: pre-commit run --all-files --show-diff-on-failure
+
       - name: Create Pull Request if changes
         uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
           commit-message: "Update pre-commit hooks"
           branch: "pre-commit-autoupdate"
           title: "Update pre-commit hooks"
-          body: "This PR updates the pre-commit hooks to their latest versions."
-          base: "master"  # change to your default branch
-          path: ".pre-commit-config.yaml"
-          # Only create a PR if there are changes
-          update-branch: true
+          body: |
+            This PR updates the pre-commit hooks to their latest versions.
+            All pre-commit hooks passed in the update workflow.
+
+            To run the regular CI checks, select “Approve workflows to run”
+            on this pull request.
+          base: "master"
+          add-paths: ".pre-commit-config.yaml"
