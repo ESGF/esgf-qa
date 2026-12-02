@@ -374,6 +374,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#configuring-consistency-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuring consistency checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resuming-and-rerunning-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resuming and rerunning checks
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -603,6 +625,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="reference/esgf_qa_consistency_config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consistency Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -725,6 +775,28 @@
     <span class="md-ellipsis">
       
         Example Usage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configuring-consistency-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuring consistency checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resuming-and-rerunning-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resuming and rerunning checks
       
     </span>
   </a>
@@ -907,7 +979,7 @@ pytest
 </code></pre>
 <p>Please see the <a href="https://esgf.github.io/esgf-vocab/user/introduction.html">esgvoc user guide</a> for more information.</p>
 <h2 id="usage">Usage</h2>
-<pre><code class="language-shell">$ esgqa [-h] [-P &lt;parallel_processes&gt;] [-o &lt;OUTPUT_DIR&gt;] [-t &lt;TEST&gt;] [-O OPTION] [-i &lt;INFO&gt;] [-s CHECK] [-I CHECK] [-r] [--rerun-all] [-C] [-w PATH_FRAGMENT] [-b PATH_FRAGMENT] &lt;parent_dir&gt;
+<pre><code class="language-shell">$ esgqa [-h] [-P &lt;parallel_processes&gt;] [-o &lt;OUTPUT_DIR&gt;] [-t &lt;TEST&gt;] [-O OPTION] [-i &lt;INFO&gt;] [-s CHECK] [-I CHECK] [-r] [--rerun-all] [-C] [--consistency-config FILE] [-w PATH_FRAGMENT] [-b PATH_FRAGMENT] &lt;parent_dir&gt;
 </code></pre>
 <ul>
 <li>positional arguments:</li>
@@ -924,6 +996,7 @@ pytest
 <li><code>-r, --resume</code>: Specify to continue a previous QC run. Requires the <code>&lt;output_dir&gt;</code> argument to be set.</li>
 <li><code>--rerun-all</code>: With <code>--resume</code>, repeat all checks instead of reusing successful results.</li>
 <li><code>-C, --include_consistency_checks</code>: Include basic consistency and continuity checks. When using the <code>wcrp-*</code>, <code>cc6</code>, <code>mip</code> or <code>eerie</code> checkers, they are included by default.</li>
+<li><code>--consistency-config FILE</code>: Use a project-specific TOML profile for ESGF-QA's consistency, continuity, coverage, and compatibility checks. The default configuration applied is inferred from the project associated with a checker (eg. "CMIP7" for "wcrp_cmip7").</li>
 <li><code>-w, --whitelist PATH_FRAGMENT</code>: Only check files whose complete path, including the filename, contains at least one of the specified case-sensitive literal fragments. May be repeated.</li>
 <li><code>-b, --blacklist PATH_FRAGMENT</code>: Exclude files whose complete path contains any specified case-sensitive literal fragment. May be repeated and takes precedence over the whitelist.</li>
 </ul>
@@ -937,10 +1010,15 @@ containing <code>ICON-ESM</code>:</p>
 <p>Configured filters are retained when the run is resumed. To use different filters,
 start a new run with a different output directory.</p>
 <p>Compliance Checker method filters may be applied globally or to one selected
-checker. For example, this skips the complete CF <code>check_units</code> method while the
-WCRP checker runs only <code>check_filename</code>:</p>
-<pre><code class="language-shell">$ esgqa -t cf -t wcrp_cmip7 -s cf:check_units -I wcrp_cmip7:check_filename -o QA_results/filtered_checks /path/to/datasets
+checker. For example, this skips the complete CF <code>check_units</code> method while
+leaving the WCRP checker unfiltered:</p>
+<pre><code class="language-shell">$ esgqa -t cf -t wcrp_cmip7 -s cf:check_units -o QA_results/filtered_checks /path/to/datasets
 </code></pre>
+<p>Avoid applying <code>--skip-checks</code> or <code>--include-checks</code> to cc-plugin-wcrp checks.
+External filtering can bypass its prerequisite ownership and fallback reporting,
+leading to incomplete or unexpected results. Use cc-plugin-wcrp's own TOML
+configuration to enable or disable its checks instead. This is separate from
+ESGF-QA's <code>--consistency-config</code>, which controls the cross-file checks.</p>
 <p>Include and skip filters are mutually exclusive for the same checker, but may be
 combined for different checkers. An unqualified method applies to every selected
 checker. The suffixes <code>:M</code> and <code>:L</code> do not avoid executing the method: they suppress
@@ -952,6 +1030,25 @@ no additional effect and does not override include or skip filters. ESGF-QA emit
 a warning and omits the redundant <code>-C</code> setting from <code>.resume_info</code>, while retaining
 the effective method filters. When <code>-C</code> adds the auxiliary MIP time checks, it and
 the method filters are both retained for resume.</p>
+<h3 id="configuring-consistency-checks">Configuring consistency checks</h3>
+<p>ESGF-QA's own dataset-level checks are controlled by a TOML profile. Without an
+explicit profile, the packaged <code>default.toml</code> reproduces the established checks,
+severity levels, allowed differences, and realm/grid grouping. Selecting
+<code>wcrp_cmip7</code> automatically uses the packaged CMIP7 profile, which currently groups
+datasets by <code>branding_suffix</code>, <code>grid_label</code> and <code>region</code>. Similarly, selecting <code>wcrp_cordex_cmip6</code>
+or/and <code>cc6</code> automatically uses the CORDEX-CMIP6 profile.
+It groups datasets by <code>domain_id</code> and the exact free-text <code>grid</code> description.
+For CORDEX-CMIP6, scalar coordinates remain subject to within-dataset consistency checks.
+Custom cross-dataset coordinate rules can enable this behaviour with <code>shared_non_scalar_only = true</code>.
+Within-dataset rules and severities are inherited from the default profile.</p>
+<p>Only one major data project can be selected per run because one consistency
+profile governs the complete dataset collection. Project-specific checkers may
+still be combined when they describe the same project (for example, <code>cc6</code> with
+<code>wcrp_cordex_cmip6</code>), and generic checkers such as CF and UGRID may be added to
+any project checker.</p>
+<p>For more information, refer to the <a href="instruction.md">customization guide</a> and
+the <a href="schema.md">configuration schema and versioning reference</a>.</p>
+<h3 id="resuming-and-rerunning-checks">Resuming and rerunning checks</h3>
 <p>To resume at a later date, eg. if the QA run did not finish in time or more files
 have been added to the <code>&lt;parent_dir&gt;</code>:</p>
 <pre><code class="language-shell">$ esgqa -o QA_results/IAEVALL02_2025-10-20 -r
