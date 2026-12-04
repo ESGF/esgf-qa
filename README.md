@@ -177,6 +177,13 @@ For CORDEX-CMIP6, scalar coordinates remain subject to within-dataset consistenc
 Custom cross-dataset coordinate rules can enable this behaviour with `shared_non_scalar_only = true`.
 Within-dataset rules and severities are inherited from the default profile.
 
+The standard inter-file time-continuity check excludes time coordinates carrying
+a `climatology` attribute: their representative dates are not consecutive samples.
+For `subhr` and `subhrPt`, it compares the file boundary against the local time
+steps read from the adjacent files, rather than assuming a fixed ten-minute step.
+Only two time values at each relevant edge are read. Unavailable or inconsistent
+steps are reported, and ordinary time-bound checks remain active.
+
 Only one major data project can be selected per run because one consistency
 profile governs the complete dataset collection. Project-specific checkers may
 still be combined when they describe the same project (for example, `cc6` with
