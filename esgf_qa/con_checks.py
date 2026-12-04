@@ -353,6 +353,34 @@ def consistency_checks(ds, ds_map, files_to_check_dict, checker_options):
     return results
 
 
+def _time_coordinate_metadata(data):
+    """Find the time coordinate in existing plugin consistency summaries."""
+    attributes = data.get("variable_attributes", {})
+    for name, attrs in attributes.items():
+        if attrs.get("standard_name") == "time" or attrs.get("axis") == "T":
+            return name, attrs
+    return "time", attributes.get("time", {})
+
+
+def _subhourly_edge_step(file_path, time_name, edge):
+    """Read two time values, without loading a field or the complete axis."""
+    try:
+        with Dataset(file_path) as dataset:
+            time = dataset.variables[time_name]
+            if time.ndim != 1 or time.size < 2:
+                return None
+            values = time[:2] if edge == "start" else time[-2:]
+            dates = cftime.num2date(
+                values,
+                units=time.units,
+                calendar=getattr(time, "calendar", "standard"),
+            )
+            step = (dates[1] - dates[0]).total_seconds()
+            return step if 0 < step < 3600 else None
+    except (OSError, KeyError, AttributeError, ValueError, TypeError, IndexError):
+        return None
+
+
 def continuity_checks(ds, ds_map, files_to_check_dict, checker_options):
     """
     Checks inter-file time and time_bnds continuity for a dataset.
@@ -391,10 +419,18 @@ def continuity_checks(ds, ds_map, files_to_check_dict, checker_options):
     results[test]["weight"] = rule.severity
     timen = None
     boundn = None
+    previous_step = None
     i = 0
     for file in consistency_files.keys():
         with open(file) as fc:
             data = json.load(fc)
+            time_name, time_attrs = _time_coordinate_metadata(data)
+            if time_attrs.get("climatology"):
+                # Representative climatology dates do not form an ordinary
+                # time series. Also break the chain across an excluded file.
+                timen = boundn = previous_step = None
+                i = 0
+                continue
             i += 1
             prev_timen = timen
             prev_boundn = boundn
@@ -418,6 +454,19 @@ def continuity_checks(ds, ds_map, files_to_check_dict, checker_options):
                 if data["time_info"]["boundn"] is not None
                 and data["time_info"]["units"]
                 and data["time_info"]["calendar"]
+                else None
+            )
+            freq = data["time_info"]["frequency"]
+            subhourly = freq in {"subhr", "subhrPt"}
+            start_step = (
+                _subhourly_edge_step(consistency_files[file], time_name, "start")
+                if subhourly and i > 1
+                else None
+            )
+            prev_step = previous_step
+            previous_step = (
+                _subhourly_edge_step(consistency_files[file], time_name, "end")
+                if subhourly
                 else None
             )
             if i == 1:
@@ -444,7 +493,6 @@ def continuity_checks(ds, ds_map, files_to_check_dict, checker_options):
                 and data["time_info"]["calendar"]
                 else None
             )
-            freq = data["time_info"]["frequency"]
             if (time0 or timen or bound0 or boundn) and not freq:
                 err_msg = "Frequency could not be inferred"
                 results[test]["msgs"][err_msg].append(consistency_files[file])
@@ -457,7 +505,27 @@ def continuity_checks(ds, ds_map, files_to_check_dict, checker_options):
             if time0 and prev_timen:
                 delt = time0 - prev_timen
                 delts = delt.total_seconds()
-                if delts > deltdic[freq + "max"] or delts < deltdic[freq + "min"]:
+                if subhourly:
+                    if start_step is None or prev_step is None:
+                        err_msg = (
+                            "Subhourly time continuity could not be verified: "
+                            "a positive subhourly step could not be inferred "
+                            "from both adjacent files."
+                        )
+                        results[test]["msgs"][err_msg].append(consistency_files[file])
+                        minimum = maximum = None
+                    elif abs(start_step - prev_step) > 1:
+                        err_msg = (
+                            "Inconsistent subhourly time steps (between files) - "
+                            f"previous {prev_step} seconds - current {start_step} seconds"
+                        )
+                        results[test]["msgs"][err_msg].append(consistency_files[file])
+                        minimum = maximum = None
+                    else:
+                        minimum, maximum = prev_step - 1, prev_step + 1
+                else:
+                    minimum, maximum = deltdic[freq + "min"], deltdic[freq + "max"]
+                if minimum is not None and (delts > maximum or delts < minimum):
                     err_msg = f"Gap in time axis (between files) - previous {prev_timen} - current {time0} - delta-t {printtimedelta(delts)}"
                     results[test]["msgs"][err_msg].append(consistency_files[file])
 
